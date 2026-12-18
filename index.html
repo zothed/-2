@@ -208,7 +208,8 @@ function add(){
     .reduce((sum,n) => sum + Number(n.trim()), 0);
   }
 
-  plate = normalize(plate);
+  plate = normalize(plate)
+ .replace(/[^А-ЯЁA-Z0-9]/g, '');
 
   if(!plate) return;
 
