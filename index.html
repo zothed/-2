@@ -295,7 +295,46 @@ $('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectU
 $('backup').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));a.href=u;a.download='backup-samosvalov.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data.records))throw Error();if(confirm(`Заменить текущие ${records.length} записей данными из копии (${data.records.length})?`)){records=data.records;save();render()}}catch{alert('Не удалось прочитать резервную копию')}e.target.value=''};
-$('copy').onclick=async()=>{const s=records.map((r,i)=>`${i+1}. ${r.plate} — ${r.date} ${r.time}`).join('\n')||'Записей нет';try{await navigator.clipboard.writeText(s);$('copy').textContent='Скопировано';setTimeout(()=>$('copy').textContent='Скопировать список',1300)}catch{alert(s)}};
+$('copy').onclick=async()=>{
+ const counts=new Map();
+ records.forEach(r=>{
+  const plate=String(r.plate).trim().toUpperCase().replace(/\s+/g,' ');
+  counts.set(plate,(counts.get(plate)||0)+1);
+ });
+ const s=[...counts].map(([plate,count])=>`${plate} - ${count}`).join('\n')||'Записей нет';
+ try{
+  await navigator.clipboard.writeText(s);
+  $('copy').textContent='Скопировано';
+  setTimeout(()=>$('copy').textContent='Скопировать список',1300);
+ }catch{alert(s)}
+};
+$('bulkAdd').onclick=()=>{
+ const plates=$('bulk').value
+  .split(/[\n,;]+/)
+  .map(p=>p.trim().toUpperCase().replace(/\s+/g,' '))
+  .filter(Boolean);
+
+ if(!plates.length){
+  alert('Вставь номера автомобилей');
+  return;
+ }
+
+ const now=new Date();
+
+ plates.forEach(plate=>{
+  records.push({
+   plate,
+   date:now.toLocaleDateString('ru-RU'),
+   time:now.toLocaleTimeString('ru-RU'),
+   ts:now.getTime()
+  });
+ });
+
+ save();
+ $('bulk').value='';
+ render();
+ alert('Добавлено номеров: '+plates.length);
+};
 let installPrompt;$('install').onclick=async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null}};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').style.display='block'});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
