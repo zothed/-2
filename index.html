@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ru">
 <head>
@@ -39,10 +40,17 @@ button:active{transform:scale(.98);background:rgba(255,255,255,.18)}
 .meta{margin-top:4px}
 .rowactions{display:grid;grid-template-columns:repeat(2,auto);gap:6px;flex-shrink:0}
 .rowactions button{padding:9px 10px;font-size:12px}
-.rowactions button{padding:9px 10px;font-size:12px}
 .empty{text-align:center;color:var(--muted);padding:24px 8px;font-size:14px}
 .note{font-size:12px;color:rgba(255,255,255,.42);line-height:1.5;margin-top:17px}
 .install{display:none;width:100%;margin-bottom:12px;background:rgba(255,255,255,.1);color:white}
+.photo-button{width:100%;margin-top:10px;background:rgba(255,255,255,.12);font-size:15px}
+.photo-preview{display:none;margin-top:15px}
+.photo-status{font-size:13px;color:var(--muted);margin-bottom:12px}
+.photo-item{display:flex;align-items:center;gap:8px;margin:9px 0}
+.photo-item input[type=text]{flex:1;min-width:0;padding:11px;font-size:16px}
+.photo-item input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:white}
+.photo-item button{padding:9px 12px}
+.photo-add{width:100%;margin-top:12px}
 </style>
 </head>
 <body>
@@ -50,14 +58,26 @@ button:active{transform:scale(.98);background:rgba(255,255,255,.18)}
 <h1>Мой список</h1>
 <div class="sub">Добавляй одну запись или вставляй сразу несколько строк. Повторы объединяются автоматически.</div>
 <button class="install" id="install">Установить на экран «Домой»</button>
+
 <section class="stats">
 <div class="stat"><small>Всего записей</small><div class="num" id="total">0</div></div>
 <div class="stat"><small>Уникальных значений</small><div class="num" id="unique">0</div></div>
 </section>
+
 <section class="panel">
 <label for="plate">Добавить номер или список</label>
 <textarea id="plate" placeholder="Введи значение или вставь список" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
 <button class="primary" id="add">＋ Добавить</button>
+
+<button class="photo-button" id="photoButton">Добавить по фото</button>
+<input type="file" id="photoFile" accept="image/*" capture="environment" hidden>
+
+<div class="photo-preview" id="photoPreview">
+<div class="photo-status" id="photoStatus"></div>
+<div id="photoList"></div>
+<button class="primary photo-add" id="photoAdd">Добавить выбранные</button>
+</div>
+
 <div class="actions">
 <button class="secondary" id="export">Экспорт CSV</button>
 <button class="secondary" id="backup">Резервная копия</button>
@@ -68,25 +88,40 @@ button:active{transform:scale(.98);background:rgba(255,255,255,.18)}
 </div>
 <input type="file" id="file" accept="application/json" hidden>
 </section>
+
 <div class="sectionhead"><h2>Список</h2><span class="hint" id="date"></span></div>
 <section class="panel" id="entries"><div class="empty">Пока записей нет</div></section>
+
 <div class="actions">
 <button class="secondary" id="undo">Отменить последнюю</button>
 <button class="danger" id="clear">Очистить всё</button>
 </div>
 <div class="note">Записи хранятся локально в браузере на этом устройстве и не отправляются на сервер. Очистка данных Safari может удалить историю. Сохраняй резервные копии.</div>
 </main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const KEY='dump-truck-log-v2';
 let records=[];
-try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))records=saved.filter(x=>x&&typeof x.plate==='string')}catch{}
+try{
+ const saved=JSON.parse(localStorage.getItem(KEY)||'[]');
+ if(Array.isArray(saved))records=saved.filter(x=>x&&typeof x.plate==='string');
+}catch{}
+
 const $=id=>document.getElementById(id);
 const save=()=>localStorage.setItem(KEY,JSON.stringify(records));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const normalize=s=>String(s).trim().toUpperCase().replace(/\s+/g,' ');
+
 function grouped(){
  const map=new Map();
- records.forEach((r,i)=>{const p=normalize(r.plate);if(!map.has(p))map.set(p,{plate:p,indices:[],last:r});const g=map.get(p);g.indices.push(i);g.last=r});
+ records.forEach((r,i)=>{
+  const p=normalize(r.plate);
+  if(!map.has(p))map.set(p,{plate:p,indices:[],last:r});
+  const g=map.get(p);
+  g.indices.push(i);
+  g.last=r;
+ });
  return [...map.values()].sort((a,b)=>records.indexOf(b.last)-records.indexOf(a.last));
 }
 
@@ -95,7 +130,6 @@ function render(){
  $('total').textContent=records.length;
  $('unique').textContent=groups.length;
  $('date').textContent=new Date().toLocaleDateString('ru-RU');
-
  const box=$('entries');
 
  if(!groups.length){
@@ -106,13 +140,8 @@ function render(){
  box.innerHTML=groups.map(g=>`
   <div class="entry">
    <div style="min-width:0">
-    <div class="plate">
-     ${esc(g.plate)}
-     <span class="count">×${g.indices.length}</span>
-    </div>
-    <div class="meta">
-     Последнее добавление: ${esc(g.last.date||'')} ${esc(g.last.time||'')}
-    </div>
+    <div class="plate">${esc(g.plate)} <span class="count">×${g.indices.length}</span></div>
+    <div class="meta">Последнее добавление: ${esc(g.last.date||'')} ${esc(g.last.time||'')}</div>
    </div>
    <div class="rowactions">
     <button data-plus="${esc(g.plate)}">+1</button>
@@ -123,36 +152,25 @@ function render(){
   </div>
  `).join('');
 
- // Добавить одну запись
  box.querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>{
-  const p=b.dataset.plus;
   const now=new Date();
-
   records.push({
-   plate:p,
+   plate:b.dataset.plus,
    date:now.toLocaleDateString('ru-RU'),
-   time:now.toLocaleTimeString('ru-RU',{
-    hour:'2-digit',
-    minute:'2-digit',
-    second:'2-digit'
-   }),
+   time:now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),
    ts:now.getTime()
   });
-
   save();
   render();
  });
 
- // Уменьшить количество на 1
  box.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>{
-  const p=b.dataset.one;
-  const i=records.map(r=>normalize(r.plate)).lastIndexOf(p);
+  const i=records.map(r=>normalize(r.plate)).lastIndexOf(b.dataset.one);
   if(i>=0)records.splice(i,1);
   save();
   render();
  });
 
- // Удалить все записи группы
  box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
   const p=b.dataset.del;
   if(confirm(`Удалить все записи «${p}»?`)){
@@ -162,107 +180,244 @@ function render(){
   }
  });
 
- // Изменить значение группы
  box.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{
   const old=b.dataset.edit;
   const next=prompt('Новое значение для этой группы:',old);
   if(next===null)return;
-
   const p=normalize(next);
-  if(!p){
-   alert('Пустое значение нельзя сохранить');
-   return;
-  }
-
-  records.forEach(r=>{
-   if(normalize(r.plate)===old)r.plate=p;
-  });
-
+  if(!p){alert('Пустое значение нельзя сохранить');return;}
+  records.forEach(r=>{if(normalize(r.plate)===old)r.plate=p});
   save();
   render();
  });
 }
 
-
 function add(){
- const raw = $('plate').value;
- const lines = raw.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+ const raw=$('plate').value;
+ const lines=raw.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);
+ if(!lines.length){$('plate').focus();return}
 
- if(!lines.length){
-  $('plate').focus();
-  return;
- }
-
- const values = [];
-
- lines.forEach(line => {
-  let plate = line;
-  let count = 1;
-
-  // Форматы: Т533ТХ - 2, Т533ТХ 2, Т533ТХ 1 + 1
-  const match = line.match(/^(.+?)\s*(?:[-–—]\s*|\s+)(\d+(?:\s*\+\s*\d+)*)$/);
-
+ const values=[];
+ lines.forEach(line=>{
+  let plate=line;
+  let count=1;
+  const match=line.match(/^(.+?)\s*(?:[-–—]\s*|\s+)(\d+(?:\s*\+\s*\d+)*)$/);
   if(match){
-   plate = match[1].trim();
-   count = match[2].split('+')
-    .reduce((sum,n) => sum + Number(n.trim()), 0);
+   plate=match[1].trim();
+   count=match[2].split('+').reduce((sum,n)=>sum+Number(n.trim()),0);
   }
-
-  plate = normalize(plate)
- .replace(/[^А-ЯЁA-Z0-9]/g, '');
-
-  if(!plate) return;
-
-  if(!Number.isSafeInteger(count) || count < 1 || count > 1000){
-   alert('Некорректное количество: ' + line);
+  plate=normalize(plate).replace(/[^А-ЯЁA-Z0-9]/g,'');
+  if(!plate)return;
+  if(!Number.isSafeInteger(count)||count<1||count>1000){
+   alert('Некорректное количество: '+line);
    return;
   }
-
-  for(let i = 0; i < count; i++){
-   values.push(plate);
-  }
+  for(let i=0;i<count;i++)values.push(plate);
  });
 
- if(!values.length) return;
-
- const now = new Date();
- const date = now.toLocaleDateString('ru-RU');
- const time = now.toLocaleTimeString('ru-RU',{
-  hour:'2-digit',
-  minute:'2-digit',
-  second:'2-digit'
- });
-
- values.forEach(plate => {
-  records.push({
-   plate,
-   date,
-   time,
-   ts:now.getTime()
-  });
- });
-
+ if(!values.length)return;
+ const now=new Date();
+ const date=now.toLocaleDateString('ru-RU');
+ const time=now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ values.forEach(plate=>records.push({plate,date,time,ts:now.getTime()}));
  save();
- $('plate').value = '';
+ $('plate').value='';
  render();
  $('plate').focus();
 }
 
 $('add').onclick=add;
-$('plate').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();add()}});
-$('undo').onclick=()=>{if(records.length){records.pop();save();render()}};
-$('clear').onclick=()=>{if(records.length&&confirm('Удалить все записи? Сначала можно сохранить резервную копию.')){records=[];save();render()}};
+$('plate').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();add()}
+});
+
+$('undo').onclick=()=>{
+ if(records.length){records.pop();save();render()}
+};
+$('clear').onclick=()=>{
+ if(records.length&&confirm('Удалить все записи? Сначала можно сохранить резервную копию.')){
+  records=[];
+  save();
+  render();
+ }
+};
+
 const csv=()=>'\uFEFF'+[['Значение','Количество'],...grouped().map(g=>[g.plate,g.indices.length])].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
-function download(name,data,type){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+
+function download(name,data,type){
+ const a=document.createElement('a');
+ const u=URL.createObjectURL(new Blob([data],{type}));
+ a.href=u;
+ a.download=name;
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(u),1000);
+}
+
 $('export').onclick=()=>download('spisok.csv',csv(),'text/csv;charset=utf-8');
 $('backup').onclick=()=>download('backup-spisok.json',JSON.stringify({version:2,records},null,2),'application/json');
 $('restore').onclick=()=>$('file').click();
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data.records))throw Error();if(confirm(`Заменить текущие ${records.length} записей данными из копии (${data.records.length})?`)){records=data.records.filter(x=>x&&typeof x.plate==='string');save();render()}}catch{alert('Не удалось прочитать резервную копию')}e.target.value=''};
-$('copy').onclick=async()=>{const s=grouped().map(g=>`${g.plate} - ${g.indices.length}`).join('\n')||'Записей нет';try{await navigator.clipboard.writeText(s);$('copy').textContent='Скопировано';setTimeout(()=>$('copy').textContent='Скопировать список',1300)}catch{prompt('Скопируй список:',s)}};
+
+$('file').onchange=async e=>{
+ const f=e.target.files[0];
+ if(!f)return;
+ try{
+  const data=JSON.parse(await f.text());
+  if(!Array.isArray(data.records))throw Error();
+  if(confirm(`Заменить текущие ${records.length} записей данными из копии (${data.records.length})?`)){
+   records=data.records.filter(x=>x&&typeof x.plate==='string');
+   save();
+   render();
+  }
+ }catch{alert('Не удалось прочитать резервную копию')}
+ e.target.value='';
+};
+
+$('copy').onclick=async()=>{
+ const s=grouped().map(g=>`${g.plate} - ${g.indices.length}`).join('\n')||'Записей нет';
+ try{
+  await navigator.clipboard.writeText(s);
+  $('copy').textContent='Скопировано';
+  setTimeout(()=>$('copy').textContent='Скопировать список',1300);
+ }catch{prompt('Скопируй список:',s)}
+};
+
+// РАСПОЗНАВАНИЕ НОМЕРОВ ПО ФОТО
+
+let photoNumbers=[];
+
+$('photoButton').onclick=()=>{
+ $('photoFile').click();
+};
+
+$('photoFile').addEventListener('change',async function(){
+ const file=this.files[0];
+ if(!file)return;
+
+ $('photoPreview').style.display='block';
+ $('photoStatus').textContent='Загружаю распознавание...';
+ $('photoList').innerHTML='';
+ $('photoAdd').disabled=true;
+
+ try{
+  if(typeof Tesseract==='undefined'){
+   throw new Error('Не удалось загрузить библиотеку распознавания');
+  }
+
+  const result=await Tesseract.recognize(file,'rus+eng',{
+   logger:m=>{
+    if(m.status==='recognizing text'){
+     $('photoStatus').textContent='Распознавание: '+Math.round(m.progress*100)+'%';
+    }else if(m.status){
+     $('photoStatus').textContent=m.status;
+    }
+   }
+  });
+
+  const text=result.data.text.toUpperCase();
+
+  const pattern=/[АВЕКМНОРСТУХABEKMHOPCTYX]\s*\d\s*\d\s*\d\s*[АВЕКМНОРСТУХABEKMHOPCTYX]\s*[АВЕКМНОРСТУХABEKMHOPCTYX](?:\s*\d{2,3})?/g;
+
+  const matches=text.match(pattern)||[];
+
+  photoNumbers=matches.map(plate=>({
+   plate:plate.replace(/\s/g,''),
+   selected:true
+  }));
+
+  renderPhotoList();
+
+  $('photoStatus').textContent=photoNumbers.length
+   ?'Найдено номеров: '+photoNumbers.length+'. Проверь список перед добавлением.'
+   :'Номера не найдены. Попробуй более чёткую фотографию.';
+
+  $('photoAdd').disabled=!photoNumbers.length;
+
+ }catch(error){
+  console.error(error);
+  $('photoStatus').textContent='Ошибка распознавания. Проверь интернет и попробуй ещё раз.';
+  photoNumbers=[];
+  $('photoAdd').disabled=true;
+ }
+
+ this.value='';
+});
+
+function renderPhotoList(){
+ const list=$('photoList');
+ list.innerHTML='';
+
+ photoNumbers.forEach((item,index)=>{
+  const row=document.createElement('div');
+  row.className='photo-item';
+
+  const check=document.createElement('input');
+  check.type='checkbox';
+  check.checked=item.selected;
+  check.onchange=()=>{item.selected=check.checked};
+
+  const input=document.createElement('input');
+  input.type='text';
+  input.value=item.plate;
+  input.autocomplete='off';
+  input.oninput=()=>{item.plate=input.value.toUpperCase()};
+
+  const del=document.createElement('button');
+  del.type='button';
+  del.textContent='×';
+  del.onclick=()=>{
+   photoNumbers.splice(index,1);
+   renderPhotoList();
+   $('photoStatus').textContent='Найдено номеров: '+photoNumbers.length;
+   $('photoAdd').disabled=!photoNumbers.length;
+  };
+
+  row.append(check,input,del);
+  list.append(row);
+ });
+}
+
+$('photoAdd').onclick=()=>{
+ const selected=photoNumbers.filter(x=>x.selected);
+ if(!selected.length){
+  alert('Выбери хотя бы один номер');
+  return;
+ }
+
+ const now=new Date();
+ const date=now.toLocaleDateString('ru-RU');
+ const time=now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+
+ selected.forEach(item=>{
+  const plate=item.plate.trim().toUpperCase().replace(/[^А-ЯЁA-Z0-9]/g,'');
+  if(!plate)return;
+  records.push({plate,date,time,ts:now.getTime()});
+ });
+
+ save();
+ photoNumbers=[];
+ $('photoList').innerHTML='';
+ $('photoPreview').style.display='none';
+ $('photoFile').value='';
+ render();
+};
+
+// УСТАНОВКА И ЗАПУСК
+
 let installPrompt;
-$('install').onclick=async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null}};
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').style.display='block'});
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+$('install').onclick=async()=>{
+ if(installPrompt){installPrompt.prompt();installPrompt=null}
+};
+window.addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault();
+ installPrompt=e;
+ $('install').style.display='block';
+});
+
+if('serviceWorker'in navigator){
+ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+
 render();
 </script>
-</body></html>
+</body>
+</html>
