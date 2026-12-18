@@ -37,8 +37,8 @@ button:active{transform:scale(.98);background:rgba(255,255,255,.18)}
 .entry:last-child{border-bottom:0}
 .plate{font-weight:750;font-size:17px;letter-spacing:.5px;overflow-wrap:anywhere}
 .meta{margin-top:4px}
-.count{display:inline-flex;align-items:center;justify-content:center;min-width:32px;padding:5px 9px;margin-left:8px;border-radius:20px;background:rgba(255,255,255,.15);font-size:12px}
-.rowactions{display:flex;gap:6px;flex-shrink:0}
+.rowactions{display:grid;grid-template-columns:repeat(2,auto);gap:6px;flex-shrink:0}
+.rowactions button{padding:9px 10px;font-size:12px}
 .rowactions button{padding:9px 10px;font-size:12px}
 .empty{text-align:center;color:var(--muted);padding:24px 8px;font-size:14px}
 .note{font-size:12px;color:rgba(255,255,255,.42);line-height:1.5;margin-top:17px}
@@ -89,18 +89,100 @@ function grouped(){
  records.forEach((r,i)=>{const p=normalize(r.plate);if(!map.has(p))map.set(p,{plate:p,indices:[],last:r});const g=map.get(p);g.indices.push(i);g.last=r});
  return [...map.values()].sort((a,b)=>records.indexOf(b.last)-records.indexOf(a.last));
 }
+
 function render(){
  const groups=grouped();
  $('total').textContent=records.length;
  $('unique').textContent=groups.length;
  $('date').textContent=new Date().toLocaleDateString('ru-RU');
+
  const box=$('entries');
- if(!groups.length){box.innerHTML='<div class="empty">Пока записей нет</div>';return}
- box.innerHTML=groups.map(g=>`<div class="entry"><div style="min-width:0"><div class="plate">${esc(g.plate)}<span class="count">×${g.indices.length}</span></div><div class="meta">Последнее добавление: ${esc(g.last.date||'')} ${esc(g.last.time||'')}</div></div><div class="rowactions"><button data-one="${esc(g.plate)}">−1</button><button data-edit="${esc(g.plate)}">Изменить</button><button data-del="${esc(g.plate)}">Удалить</button></div></div>`).join('');
- box.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>{const p=b.dataset.one;const i=records.map(r=>normalize(r.plate)).lastIndexOf(p);if(i>=0)records.splice(i,1);save();render()});
- box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const p=b.dataset.del;if(confirm(`Удалить все записи «${p}»?`)){records=records.filter(r=>normalize(r.plate)!==p);save();render()}});
- box.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const old=b.dataset.edit;const next=prompt('Новое значение для этой группы:',old);if(next===null)return;const p=normalize(next);if(!p){alert('Пустое значение нельзя сохранить');return}records.forEach(r=>{if(normalize(r.plate)===old)r.plate=p});save();render()});
+
+ if(!groups.length){
+  box.innerHTML='<div class="empty">Пока записей нет</div>';
+  return;
+ }
+
+ box.innerHTML=groups.map(g=>`
+  <div class="entry">
+   <div style="min-width:0">
+    <div class="plate">
+     ${esc(g.plate)}
+     <span class="count">×${g.indices.length}</span>
+    </div>
+    <div class="meta">
+     Последнее добавление: ${esc(g.last.date||'')} ${esc(g.last.time||'')}
+    </div>
+   </div>
+   <div class="rowactions">
+    <button data-plus="${esc(g.plate)}">+1</button>
+    <button data-one="${esc(g.plate)}">−1</button>
+    <button data-edit="${esc(g.plate)}">Изменить</button>
+    <button data-del="${esc(g.plate)}">Удалить</button>
+   </div>
+  </div>
+ `).join('');
+
+ // Добавить одну запись
+ box.querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>{
+  const p=b.dataset.plus;
+  const now=new Date();
+
+  records.push({
+   plate:p,
+   date:now.toLocaleDateString('ru-RU'),
+   time:now.toLocaleTimeString('ru-RU',{
+    hour:'2-digit',
+    minute:'2-digit',
+    second:'2-digit'
+   }),
+   ts:now.getTime()
+  });
+
+  save();
+  render();
+ });
+
+ // Уменьшить количество на 1
+ box.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>{
+  const p=b.dataset.one;
+  const i=records.map(r=>normalize(r.plate)).lastIndexOf(p);
+  if(i>=0)records.splice(i,1);
+  save();
+  render();
+ });
+
+ // Удалить все записи группы
+ box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+  const p=b.dataset.del;
+  if(confirm(`Удалить все записи «${p}»?`)){
+   records=records.filter(r=>normalize(r.plate)!==p);
+   save();
+   render();
+  }
+ });
+
+ // Изменить значение группы
+ box.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{
+  const old=b.dataset.edit;
+  const next=prompt('Новое значение для этой группы:',old);
+  if(next===null)return;
+
+  const p=normalize(next);
+  if(!p){
+   alert('Пустое значение нельзя сохранить');
+   return;
+  }
+
+  records.forEach(r=>{
+   if(normalize(r.plate)===old)r.plate=p;
+  });
+
+  save();
+  render();
+ });
 }
+
 function add(){
  const raw=$('plate').value;
  const values=raw.split(/[\n,;]+/).map(normalize).filter(Boolean);
