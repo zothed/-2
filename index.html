@@ -183,14 +183,70 @@ function render(){
  });
 }
 
+
 function add(){
- const raw=$('plate').value;
- const values=raw.split(/[\n,;]+/).map(normalize).filter(Boolean);
- if(!values.length){$('plate').focus();return}
- const now=new Date(),date=now.toLocaleDateString('ru-RU'),time=now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
- values.forEach(plate=>records.push({plate,date,time,ts:now.getTime()}));
- save();$('plate').value='';render();$('plate').focus();
+ const raw = $('plate').value;
+ const lines = raw.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+
+ if(!lines.length){
+  $('plate').focus();
+  return;
+ }
+
+ const values = [];
+
+ lines.forEach(line => {
+  let plate = line;
+  let count = 1;
+
+  // Форматы: Т533ТХ - 2, Т533ТХ 2, Т533ТХ 1 + 1
+  const match = line.match(/^(.+?)\s*(?:[-–—]\s*|\s+)(\d+(?:\s*\+\s*\d+)*)$/);
+
+  if(match){
+   plate = match[1].trim();
+   count = match[2].split('+')
+    .reduce((sum,n) => sum + Number(n.trim()), 0);
+  }
+
+  plate = normalize(plate);
+
+  if(!plate) return;
+
+  if(!Number.isSafeInteger(count) || count < 1 || count > 1000){
+   alert('Некорректное количество: ' + line);
+   return;
+  }
+
+  for(let i = 0; i < count; i++){
+   values.push(plate);
+  }
+ });
+
+ if(!values.length) return;
+
+ const now = new Date();
+ const date = now.toLocaleDateString('ru-RU');
+ const time = now.toLocaleTimeString('ru-RU',{
+  hour:'2-digit',
+  minute:'2-digit',
+  second:'2-digit'
+ });
+
+ values.forEach(plate => {
+  records.push({
+   plate,
+   date,
+   time,
+   ts:now.getTime()
+  });
+ });
+
+ save();
+ $('plate').value = '';
+ render();
+ $('plate').focus();
 }
+
 $('add').onclick=add;
 $('plate').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();add()}});
 $('undo').onclick=()=>{if(records.length){records.pop();save();render()}};
