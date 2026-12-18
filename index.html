@@ -69,9 +69,11 @@ button:active{transform:scale(.98);background:rgba(255,255,255,.18)}
 <textarea id="plate" placeholder="Введи значение или вставь список" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
 <button class="primary" id="add">＋ Добавить</button>
 
-<button class="photo-button" id="photoButton">Добавить по фото</button>
-<input type="file" id="photoFile" accept="image/*" capture="environment" hidden>
+<button class="photo-button" id="cameraButton">📷 Сделать фото</button>
+<button class="photo-button" id="galleryButton">🖼️ Выбрать из галереи</button>
 
+<input type="file" id="cameraFile" accept="image/*" capture="environment" hidden>
+<input type="file" id="photoFile" accept="image/*" hidden>
 <div class="photo-preview" id="photoPreview">
 <div class="photo-status" id="photoStatus"></div>
 <div id="photoList"></div>
@@ -285,11 +287,18 @@ $('copy').onclick=async()=>{
 
 let photoNumbers=[];
 
-$('photoButton').onclick=()=>{
+// Открыть камеру
+$('cameraButton').onclick=()=>{
+ $('cameraFile').click();
+};
+
+// Открыть галерею
+$('galleryButton').onclick=()=>{
  $('photoFile').click();
 };
 
-$('photoFile').addEventListener('change',async function(){
+// Общая обработка фотографий
+async function handlePhotoChange(){
  const file=this.files[0];
  if(!file)return;
 
@@ -339,9 +348,12 @@ $('photoFile').addEventListener('change',async function(){
   $('photoAdd').disabled=true;
  }
 
- this.value='';
-});
+ $('photoFile').value='';
+$('cameraFile').value='';
+}
 
+$('photoFile').addEventListener('change',handlePhotoChange);
+$('cameraFile').addEventListener('change',handlePhotoChange);
 function renderPhotoList(){
  const list=$('photoList');
  list.innerHTML='';
