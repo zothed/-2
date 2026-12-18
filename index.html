@@ -237,6 +237,11 @@ button:active {
   <section class="panel">
     <label for="plate">Государственный номер</label>
     <input id="plate" maxlength="20" placeholder="Например, А123ВС 76" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label for="bulk">Добавить сразу несколько номеров</label>
+<textarea id="bulk" rows="4" placeholder="О123ВА
+А456ВС
+М789ОР"></textarea>
+<button class="secondary" id="bulkAdd">Добавить весь список</button>
     <button class="primary" id="add">＋ Добавить самосвал</button>
     <div class="actions">
       <button class="secondary" id="export">Экспорт CSV</button>
